@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tag RAG（自定义切分）</title>
+    <style>
+      :root {
+        --bg: #0b1220;
+        --panel: #111a2e;
+        --text: #e6e8ef;
+        --muted: #a7b0c2;
+        --border: rgba(255, 255, 255, 0.12);
+        --accent: #6ea8fe;
+        --danger: #ff6b6b;
+        --ok: #33d69f;
+        --chip: rgba(255, 255, 255, 0.07);
+      }
+     body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto,
+          "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
+        background: radial-gradient(1200px 600px at 20% -10%, #22315a 0%, transparent 60%),
+          radial-gradient(1000px 600px at 90% 10%, #1d3b3b 0%, transparent 55%),
+          var(--bg);
+       color: var(--text);
+        overflow-x: hidden;
+      }
+      .wrap {
+        max-width: 1200px;
+        margin: 28px auto;
+        padding: 0 20px 60px;
+        width: 100%;
+       box-sizing: border-box;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 6px;
+        letter-spacing: 0.2px;
+        word-break: break-word;
+      }
+      .sub {
+       color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 18px;
+        line-height: 1.5;
+        overflow-wrap: break-word;
+        word-break: break-word;
+      }
+      .grid {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .card {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.03));
+       border: 1px solid var(--border);
+       border-radius: 14px;
+        padding: 14px;
+       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+        backdrop-filter: blur(10px);
+        width: 100%;
+       box-sizing: border-box;
+        overflow: hidden;
+      }
+      .card h2 {
+        font-size: 14px;
+        margin: 0 0 10px;
+       color: #f4f6ff;
+        word-break: break-word;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+       color: var(--muted);
+        margin: 10px 0 6px;
+        word-break: break-word;
+      }
+      input[type="file"],
+      input[type="number"],
+      input[type="text"],
+      textarea {
+        width: 100%;
+       box-sizing: border-box;
+        background: rgba(0, 0, 0, 0.25);
+       border: 1px solid var(--border);
+       color: var(--text);
+       border-radius: 12px;
+        padding: 10px 12px;
+        outline: none;
+        max-width: 100%;
+      }
+      textarea {
+        min-height: 92px;
+       resize: vertical;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+        word-break: break-word;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 160px;
+        gap: 10px;
+        align-items: end;
+      }
+      @media (max-width: 600px) {
+        .row {
+          grid-template-columns: 1fr;
+        }
+      }
+      .btnRow {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        width: 100%;
+       box-sizing: border-box;
+      }
+      button {
+        appearance: none;
+       border: 1px solid rgba(110, 168, 254, 0.35);
+        background: rgba(110, 168, 254, 0.18);
+       color: var(--text);
+       border-radius: 12px;
+        padding: 10px 12px;
+        cursor: pointer;
+        transition: transform 0.05s ease, background 0.15s ease;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+      button:hover {
+        background: rgba(110, 168, 254, 0.26);
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      .btnSecondary {
+       border: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.18);
+      }
+      .btnSecondary:hover {
+        background: rgba(0, 0, 0, 0.26);
+      }
+      .btnDanger {
+       border: 1px solid rgba(255, 107, 107, 0.4);
+        background: rgba(255, 107, 107, 0.12);
+      }
+      .btnDanger:hover {
+        background: rgba(255, 107, 107, 0.18);
+      }
+      .pill {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 10px;
+       border-radius: 999px;
+       border: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.2);
+       color: var(--muted);
+        font-size: 12px;
+        flex-shrink: 0;
+        max-width: 100%;
+        overflow: hidden;
+      }
+      .status {
+        margin-top: 10px;
+        font-size: 12px;
+       color: var(--muted);
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+        overflow-wrap: break-word;
+        word-break: break-word;
+      }
+      .status .ok {
+       color: var(--ok);
+      }
+      .status .bad {
+       color: var(--danger);
+      }
+      .status .muted {
+       color: var(--muted);
+      }
+      pre {
+        margin: 10px 0 0;
+        padding: 12px;
+       border-radius: 12px;
+       border: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.25);
+        overflow: auto;
+        font-size: 12px;
+        line-height: 1.45;
+       color: #dbe2f8;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: break-word;
+        max-width: 100%;
+      }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+        width: 100%;
+       box-sizing: border-box;
+      }
+      .tag {
+       border: 1px solid rgba(51, 214, 159, 0.35);
+        background: rgba(51, 214, 159, 0.14);
+       color: #d6fff2;
+       border-radius: 999px;
+        padding: 6px 10px;
+        font-size: 12px;
+        max-width: 100%;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        flex-shrink: 0;
+      }
+      .chip {
+       border: 1px solid var(--border);
+        background: var(--chip);
+       color: #e8ecff;
+       border-radius: 999px;
+        padding: 6px 10px;
+        font-size: 12px;
+        word-break: break-word;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .chip:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .groups {
+        margin-top: 10px;
+        display: grid;
+        gap: 10px;
+        width: 100%;
+       box-sizing: border-box;
+      }
+      .group {
+       border: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.18);
+       border-radius: 12px;
+        padding: 10px;
+        width: 100%;
+       box-sizing: border-box;
+        overflow: hidden;
+      }
+      .groupHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+        flex-wrap: wrap;
+      }
+      .groupTitle {
+        font-size: 12px;
+       color: var(--muted);
+        word-break: break-word;
+        flex: 1;
+        min-width: 0;
+      }
+      .groupActions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .groupLine {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        width: 100%;
+       box-sizing: border-box;
+      }
+      .groupCopyBtn {
+        padding: 8px 10px;
+       border-radius: 10px;
+        font-size: 12px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        max-width: 100%;
+      }
+      .groupText {
+        flex: 1;
+        min-width: 0;
+       border: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.22);
+       border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 12px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        user-select: text;
+        max-width: 100%;
+       box-sizing: border-box;
+      }
+      .sectionToggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        background: rgba(0, 0, 0, 0.15);
+       border: 1px solid var(--border);
+       border-radius: 12px;
+        cursor: pointer;
+        transition: background 0.15s ease;
+        margin-bottom: 10px;
+        user-select: none;
+      }
+      .sectionToggle:hover {
+        background: rgba(0, 0, 0, 0.22);
+      }
+      .sectionToggle h3 {
+        margin: 0;
+        font-size: 14px;
+       color: #f4f6ff;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .toggleIcon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+       border-radius: 6px;
+        background: rgba(110, 168, 254, 0.15);
+       color: var(--accent);
+        font-size: 14px;
+        transition: transform 0.2s ease;
+        font-weight: bold;
+      }
+      .toggleIcon.collapsed {
+        transform: rotate(-90deg);
+      }
+      .sectionContent {
+        transition: opacity 0.2s ease, max-height 0.3s ease;
+        overflow: hidden;
+      }
+      .sectionContent.collapsed {
+        opacity: 0.3;
+        max-height: 0;
+        pointer-events: none;
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          "Liberation Mono", "Courier New", monospace;
+      }
+      .answerBox {
+        width: 100%;
+       box-sizing: border-box;
+        background: rgba(0, 0, 0, 0.25);
+       border: 1px solid var(--border);
+       color: var(--text);
+       border-radius: 12px;
+        padding: 10px 12px;
+        outline: none;
+        min-height: 92px;
+       resize: vertical;
+        max-width: 100%;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+        word-break: break-word;
+      }
+      .muted {
+       color: var(--muted);
+      }
+      .small {
+        font-size: 12px;
+      }
+     code {
+        background: rgba(0, 0, 0, 0.25);
+       border: 1px solid var(--border);
+       border-radius: 8px;
+        padding: 2px 6px;
+        word-break: break-word;
+      }
+      @media (max-width: 768px) {
+        .wrap {
+          padding: 0 12px 60px;
+        }
+        .card {
+          padding: 12px;
+        }
+        pre {
+          font-size: 11px;
+          padding: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Tag RAG 控制台</h1>
+      <div class="sub">
+        入库切分规则：先按 <code id="primaryDelimDisplay">！！！</code>，再按英文逗号 <code id="secondaryDelimDisplay">,</code>。<br />
+        查询时调用模型 <code>qwen3-max</code>，只从候选 tag 中挑选并输出（输出就是知识库 tag）。
+      </div>
+
+      <div class="card" style="margin-bottom: 14px;">
+        <h2>⚙️ 切分符号设置</h2>
+        <div class="row">
+          <div>
+            <label>第一次切分符号（组分隔符）</label>
+            <input id="primaryDelimiter" type="text" value="！！！" placeholder="例如：！！！" />
+          </div>
+          <div>
+            <label>第二次切分符号（组内标签分隔符）</label>
+            <input id="secondaryDelimiter" type="text" value="," placeholder="例如：," />
+          </div>
+        </div>
+        <div class="btnRow">
+          <button id="btnSaveConfig">保存设置</button>
+          <button id="btnResetConfig" class="btnSecondary">重置为默认值</button>
+        </div>
+        <div class="status" id="configStatus" style="margin-top: 10px">
+          <span class="pill">GET / POST /config</span>
+          <span class="msg muted">等待配置…</span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>1) 上传文件入库</h2>
+          <label>选择文本文件</label>
+          <input id="file" type="file" accept=".txt,.md,.csv,.log,text/plain" />
+
+          <div class="status" id="ingestStatus">
+            <span class="pill">POST /ingest</span>
+            <span class="msg muted">等待上传…</span>
+          </div>
+          <div class="btnRow">
+            <button id="btnIngest">上传并入库</button>
+            <button id="btnReset" class="btnDanger">清空知识库</button>
+          </div>
+          <pre id="ingestOut" class="small muted"></pre>
+        </div>
+
+        <div class="card">
+          <h2>2) 查询（输出 tag）</h2>
+          <label>你的问题 / 关键词</label>
+          <input id="query" type="text" placeholder="例如：宠物 / 水果 / red ..." />
+
+          <div class="row">
+            <div>
+              <label>top_k（候选 tag 数）</label>
+              <input id="topk" type="number" min="1" max="50" value="10" />
+            </div>
+            <button id="btnQuery">查询</button>
+          </div>
+
+          <div class="status" id="queryStatus" style="margin-top: 10px">
+            <span class="pill">POST /query</span>
+            <span class="msg muted">等待查询…</span>
+          </div>
+
+          <label>命中的 tag（qwen3-max 从候选中选择）</label>
+          <div class="tags" id="selectedTags"></div>
+
+          <label>输出（每组一行，便于复制）</label>
+          <textarea id="answerLines" class="answerBox mono" readonly></textarea>
+          <div class="btnRow">
+            <button id="btnCopyLines" class="btnSecondary">复制（每组一行）</button>
+            <button id="btnCopyDelim" class="btnSecondary">复制（用！！！连接）</button>
+            <button id="btnCopyJson" class="btnSecondary">复制 JSON</button>
+          </div>
+
+          <div class="sectionToggle" id="groupsToggle">
+            <h3>
+              <span class="toggleIcon" id="groupsToggleIcon">▼</span>
+              分组展示（一次切分分组）
+            </h3>
+            <span class="chip" id="groupsCount">0 组</span>
+          </div>
+          <div class="sectionContent" id="groupsContent">
+            <div class="groups" id="groups"></div>
+          </div>
+          <pre id="queryOut" class="small muted"></pre>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 14px">
+        <h2>3) 智能生成标签（知识库 + 联网搜索）</h2>
+        <div class="small muted" style="margin-bottom: 10px">
+          适用于：<code>我想要生成一个 xxx 相关的图片，给我一组 tag</code><br />
+          模型会结合知识库和自身知识生成标签，并按指定格式输出。
+        </div>
+
+        <label>你的问题</label>
+        <input id="genQuery" type="text" placeholder="例如：我想要生成一个宠物相关的图片，给我一组 tag" />
+
+        <div class="row">
+          <div>
+            <label>top_k（知识库检索数量）</label>
+            <input id="genTopk" type="number" min="5" max="100" value="30" />
+          </div>
+          <button id="btnGenerate">生成标签</button>
+        </div>
+
+        <div style="margin-top: 14px; padding: 12px; background: rgba(0, 0, 0, 0.15); border-radius: 12px; border: 1px solid var(--border);">
+          <label style="display: flex; align-items: center; gap: 12px; cursor: pointer;">
+            <span style="font-size: 13px; color: var(--muted); white-space: nowrap;">知识库比例：</span>
+            <input id="kbRatioSlider" type="range" min="0" max="100" step="5" value="70" style="flex: 1; accent-color: var(--accent);" />
+            <span id="kbRatioValue" style="font-size: 14px; font-weight: bold; color: var(--accent); min-width: 50px; text-align: right;">70%</span>
+          </label>
+          <div style="display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted);">
+            <span>纯联网 (0%)</span>
+            <span>均衡 (50%)</span>
+            <span>纯知识库 (100%)</span>
+          </div>
+        </div>
+
+        <div style="margin-top: 10px">
+          <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input id="useWebSearch" type="checkbox" checked style="width: auto;" />
+            <span class="small">允许联网搜索补充</span>
+          </label>
+        </div>
+
+        <div class="status" id="generateStatus" style="margin-top: 10px">
+          <span class="pill">POST /generate-tags</span>
+          <span class="msg muted">等待生成…</span>
+        </div>
+
+        <label>模型回答（格式化输出）</label>
+        <textarea id="explanationBox" class="answerBox mono" readonly></textarea>
+
+        <label>生成的 tag（点击复制）</label>
+        <div class="tags" id="generatedTags"></div>
+
+        <div class="btnRow">
+          <button id="btnCopyGenTags" class="btnSecondary">复制所有 tag</button>
+          <button id="btnCopyGenFull" class="btnSecondary">复制完整回答</button>
+        </div>
+
+        <div style="margin-top: 10px" class="small">
+          <span class="chip" id="sourceRatio">来源比例：-</span>
+          <span class="chip" id="tagCount">tag 数量：-</span>
+        </div>
+
+        <div class="sectionToggle" id="genGroupsToggle">
+          <h3>
+            <span class="toggleIcon" id="genGroupsToggleIcon">▼</span>
+            分组展示（最佳匹配）
+          </h3>
+          <span class="chip" id="genGroupsCount">0 组</span>
+        </div>
+        <div class="sectionContent" id="genGroupsContent">
+          <div class="groups" id="genGroups"></div>
+        </div>
+        <pre id="generateOut" class="small muted"></pre>
+      </div>
+
+      <div class="card" style="margin-top: 14px">
+        <h2>模型与环境变量</h2>
+        <div class="small muted">
+          后端会用 OpenAI 兼容接口调用 <code>qwen3-max</code>。你需要在启动服务前设置：
+          <div style="margin-top: 8px">
+            <code>OPENAI_API_KEY</code>（DashScope Key）与可选的 <code>OPENAI_BASE_URL</code>
+            （例如：<code>https://dashscope.aliyuncs.com/compatible-mode/v1</code>）。
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 14px">
+        <h2>知识库：一次切分分组（全部）</h2>
+        <div class="btnRow">
+          <button id="btnLoadAll" class="btnSecondary">加载全部分组</button>
+          <button id="btnCopyAllLines" class="btnSecondary">复制（每组一行）</button>
+        </div>
+        <textarea id="allLines" class="answerBox mono" readonly></textarea>
+        <pre id="allOut" class="small muted"></pre>
+      </div>
+    </div>
+
+    <script>
+     const $ = (id) => document.getElementById(id);
+      let lastQueryJson = null;
+      let lastGenerateJson = null;
+      let groupsExpanded = true;
+      let genGroupsExpanded = true;
+
+      // KB ratio slider control
+      const kbRatioSlider = $("kbRatioSlider");
+      const kbRatioValue = $("kbRatioValue");
+
+      if (kbRatioSlider) {
+        kbRatioSlider.addEventListener("input", () => {
+          const value = kbRatioSlider.value;
+          kbRatioValue.textContent = value + "%";
+        });
+      }
+
+      async function loadConfig() {
+        try {
+         const res = await fetch("/config");
+         const config = await res.json();
+          $("primaryDelimiter").value = config.primary_delimiter || "！！！";
+          $("secondaryDelimiter").value = config.secondary_delimiter || ",";
+          updateDelimDisplay();
+          setStatus($("configStatus"), true, "配置已加载");
+        } catch (e) {
+          setStatus($("configStatus"), false, "加载失败：" + e.message);
+        }
+      }
+
+     function updateDelimDisplay() {
+       const primary = $("primaryDelimiter").value || "！！！";
+       const secondary = $("secondaryDelimiter").value || ",";
+        $("primaryDelimDisplay").textContent = primary;
+        $("secondaryDelimDisplay").textContent = secondary;
+      }
+
+      async function saveConfig() {
+       const primary = $("primaryDelimiter").value.trim();
+       const secondary = $("secondaryDelimiter").value.trim();
+
+        if (!primary || !secondary) {
+          setStatus($("configStatus"), false, "切分符号不能为空");
+         return;
+        }
+
+        try {
+         const res = await fetch("/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+           body: JSON.stringify({
+              primary_delimiter: primary,
+              secondary_delimiter: secondary
+            }),
+          });
+         const config = await res.json();
+          if (!res.ok) throw new Error(config.detail || ("HTTP " + res.status));
+
+          updateDelimDisplay();
+          setStatus($("configStatus"), true, "配置已保存");
+        } catch (e) {
+          setStatus($("configStatus"), false, "保存失败：" + e.message);
+        }
+      }
+
+     function resetConfig() {
+        $("primaryDelimiter").value = "！！！";
+        $("secondaryDelimiter").value = ",";
+        updateDelimDisplay();
+        setStatus($("configStatus"), true, "已重置为默认值");
+      }
+
+      $("btnSaveConfig").addEventListener("click", saveConfig);
+      $("btnResetConfig").addEventListener("click", resetConfig);
+      $("primaryDelimiter").addEventListener("input", updateDelimDisplay);
+      $("secondaryDelimiter").addEventListener("input", updateDelimDisplay);
+
+      loadConfig();
+
+      $("groupsToggle").addEventListener("click", () => {
+        groupsExpanded = !groupsExpanded;
+       const content = $("groupsContent");
+       const icon = $("groupsToggleIcon");
+
+        if (groupsExpanded) {
+         content.classList.remove("collapsed");
+          icon.classList.remove("collapsed");
+        } else {
+         content.classList.add("collapsed");
+          icon.classList.add("collapsed");
+        }
+      });
+
+      $("genGroupsToggle").addEventListener("click", () => {
+        genGroupsExpanded = !genGroupsExpanded;
+       const content = $("genGroupsContent");
+       const icon = $("genGroupsToggleIcon");
+
+        if (genGroupsExpanded) {
+         content.classList.remove("collapsed");
+          icon.classList.remove("collapsed");
+        } else {
+         content.classList.add("collapsed");
+          icon.classList.add("collapsed");
+        }
+      });
+
+     function setStatus(el, ok, text) {
+       const msg = el.querySelector(".msg");
+        msg.textContent = text;
+        msg.className = ok ? "msg ok" : "msg bad";
+      }
+
+     function setMuted(el, text) {
+       const msg = el.querySelector(".msg");
+        msg.textContent = text;
+        msg.className = "msg muted";
+      }
+
+     function renderChips(el, items, cls) {
+        el.innerHTML = "";
+        (items || []).forEach((item) => {
+         const chip = document.createElement("div");
+          chip.className = cls;
+          chip.textContent = item;
+          chip.style.cursor = "pointer";
+          chip.addEventListener("click", () => {
+            navigator.clipboard.writeText(item);
+            chip.textContent = "已复制";
+            setTimeout(() => (chip.textContent = item), 900);
+          });
+          el.appendChild(chip);
+        });
+      }
+
+     function buildLines(groups) {
+       return (groups || []).map((g) => (g || []).join(",")).join("\n");
+      }
+
+     function buildDelim(groups) {
+       return (groups || []).map((g) => (g || []).join(",")).join("！！！");
+      }
+
+     function renderGroups(groups, containerId, countId) {
+       const box = $(containerId);
+       box.innerHTML = "";
+        (groups || []).forEach((g, idx) => {
+         const group = document.createElement("div");
+          group.className = "group";
+
+         const header = document.createElement("div");
+          header.className = "groupHeader";
+
+         const title = document.createElement("div");
+          title.className = "groupTitle";
+         const score =
+            lastQueryJson && typeof lastQueryJson.score === "number"
+              ? lastQueryJson.score
+              : null;
+         const method = (lastQueryJson && lastQueryJson.score_method) || "";
+          title.textContent =
+            score === null
+              ? `分组 ${idx + 1}（一次切分）`
+              : `分组 ${idx + 1}（一次切分） · score=${score.toFixed(4)}${
+                  method ? "（" + method + "）" : ""
+                }`;
+
+          header.appendChild(title);
+
+         const line = document.createElement("div");
+          line.className = "groupLine";
+
+         const btnCopy = document.createElement("button");
+          btnCopy.className = "btnSecondary groupCopyBtn";
+          btnCopy.textContent = "复制";
+
+         const content = (g || []).join(", ");
+          btnCopy.addEventListener("click", async () => {
+           const ok = await copyText(content);
+            btnCopy.textContent = ok ? "已复制" : "复制失败";
+            setTimeout(() => (btnCopy.textContent = "复制"), 900);
+          });
+
+         const text = document.createElement("div");
+          text.className = "groupText mono";
+          text.textContent = content;
+
+          line.appendChild(btnCopy);
+          line.appendChild(text);
+
+          group.appendChild(header);
+          group.appendChild(line);
+         box.appendChild(group);
+        });
+
+       const count = (groups || []).length;
+        if ($(countId)) {
+          $(countId).textContent = `${count} 组`;
+        }
+      }
+
+      async function copyText(txt) {
+        try {
+          await navigator.clipboard.writeText(txt);
+         return true;
+        } catch (e) {
+         return false;
+        }
+      }
+
+      async function ingest() {
+       const status = $("ingestStatus");
+       const out = $("ingestOut");
+        out.textContent = "";
+       const file = $("file").files[0];
+        if (!file) {
+          setStatus(status, false, "请选择文件");
+         return;
+        }
+        setMuted(status, "上传中…");
+        try {
+         const formData = new FormData();
+          formData.append("file", file);
+         const res = await fetch("/ingest", {
+            method: "POST",
+           body: formData,
+          });
+         const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.detail || ("HTTP " + res.status));
+          setStatus(status, true, "完成");
+          out.textContent = JSON.stringify(json, null, 2);
+        } catch (e) {
+          setStatus(status, false, "失败：" + e.message);
+          out.textContent = String(e);
+        }
+      }
+
+      async function resetKb() {
+       const status = $("ingestStatus");
+       const out = $("ingestOut");
+        out.textContent = "";
+        setMuted(status, "清空中…");
+        try {
+         const res = await fetch("/reset", {
+            method: "POST",
+          });
+         const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.detail || ("HTTP " + res.status));
+          setStatus(status, true, "完成");
+          out.textContent = JSON.stringify(json, null, 2);
+        } catch (e) {
+          setStatus(status, false, "失败：" + e.message);
+          out.textContent = String(e);
+        }
+      }
+
+      async function query() {
+       const status = $("queryStatus");
+       const out = $("queryOut");
+       const selectedTagsBox = $("selectedTags");
+       const answerLinesBox = $("answerLines");
+        out.textContent = "";
+        lastQueryJson = null;
+       renderChips(selectedTagsBox, [], "tag");
+        answerLinesBox.value = "";
+       renderGroups([], "groups", "groupsCount");
+
+       const q = $("query").value.trim();
+       const top_k = Number($("topk").value || 10);
+        if (!q) {
+          setStatus(status, false, "请输入问题");
+         return;
+        }
+        setMuted(status, "查询中…（qwen3-max）");
+
+        try {
+         const res = await fetch("/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+           body: JSON.stringify({ query: q, top_k: top_k }),
+          });
+         const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.detail || ("HTTP " + res.status));
+          setStatus(status, true, "完成");
+          lastQueryJson = json;
+
+         const selected = json.selected_tags || [];
+         renderChips($("selectedTags"), selected, "tag");
+
+         const groups = json.groups || [];
+         renderGroups(groups, "groups", "groupsCount");
+
+          $("answerLines").value = buildLines(groups);
+          out.textContent = JSON.stringify(json, null, 2);
+        } catch (e) {
+          setStatus(status, false, "失败：" + e.message);
+          out.textContent = String(e);
+        }
+      }
+
+      async function generateTags() {
+       const status = $("generateStatus");
+       const out = $("generateOut");
+       const explanationBox = $("explanationBox");
+       const generatedTagsBox = $("generatedTags");
+        out.textContent = "";
+        lastGenerateJson = null;
+        explanationBox.value = "";
+       renderChips(generatedTagsBox, [], "tag");
+        $("sourceRatio").textContent = "来源比例：-";
+        $("tagCount").textContent = "tag 数量：-";
+       renderGroups([], "genGroups", "genGroupsCount");
+
+       const q = $("genQuery").value.trim();
+       const top_k = Number($("genTopk").value || 30);
+       const useWebSearch = $("useWebSearch").checked;
+
+        if (!q) {
+          setStatus(status, false, "请输入问题");
+         return;
+        }
+
+        setMuted(status, "生成中…（qwen3-max，知识库 70% + 联网 30%）");
+
+        try {
+         const res = await fetch("/generate-tags", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+           body: JSON.stringify({
+              query: q,
+              top_k: top_k,
+              use_web_search: useWebSearch
+            }),
+          });
+         const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.detail || ("HTTP " + res.status));
+          setStatus(status, true, "完成");
+          lastGenerateJson = json;
+
+          explanationBox.value = json.explanation || "";
+
+         const tags = json.tags || [];
+         renderChips(generatedTagsBox, tags, "tag");
+
+          $("sourceRatio").textContent = `来源比例：${json.source_ratio || "-"}`;
+          $("tagCount").textContent = `tag 数量：${json.total || 0} (知识库：${json.kb_count || 0})`;
+
+         const groups = json.groups || [];
+         renderGroups(groups, "genGroups", "genGroupsCount");
+
+          out.textContent = JSON.stringify(json, null, 2);
+        } catch (e) {
+          setStatus(status, false, "失败：" + e.message);
+          out.textContent = String(e);
+        }
+      }
+
+      $("btnIngest").addEventListener("click", ingest);
+      $("btnReset").addEventListener("click", resetKb);
+      $("btnQuery").addEventListener("click", query);
+      $("query").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") query();
+      });
+
+      $("btnGenerate").addEventListener("click", generateTags);
+      $("genQuery").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") generateTags();
+      });
+
+      $("btnCopyGenTags").addEventListener("click", async () => {
+        if (!lastGenerateJson) return;
+       const tags = lastGenerateJson.tags || [];
+       const txt = tags.join(", ");
+        if (!txt) return;
+       const ok = await copyText(txt);
+        $("btnCopyGenTags").textContent = ok ? "已复制" : "复制失败";
+        setTimeout(() => ($("btnCopyGenTags").textContent = "复制所有 tag"), 900);
+      });
+
+      $("btnCopyGenFull").addEventListener("click", async () => {
+        if (!lastGenerateJson) return;
+       const txt = lastGenerateJson.explanation || "";
+        if (!txt) return;
+       const ok = await copyText(txt);
+        $("btnCopyGenFull").textContent = ok ? "已复制" : "复制失败";
+        setTimeout(() => ($("btnCopyGenFull").textContent = "复制完整回答"), 900);
+      });
+
+      $("btnCopyLines").addEventListener("click", async () => {
+        if (!lastQueryJson) return;
+       const lines = lastQueryJson.lines || [];
+       const txt = lines.join("\n");
+        if (!txt) return;
+       const ok = await copyText(txt);
+        $("btnCopyLines").textContent = ok ? "已复制" : "复制失败";
+        setTimeout(() => ($("btnCopyLines").textContent = "复制（每组一行）"), 900);
+      });
+
+      $("btnCopyDelim").addEventListener("click", async () => {
+        if (!lastQueryJson) return;
+       const lines = lastQueryJson.lines || [];
+       const txt = lines.join("！！！");
+        if (!txt) return;
+       const ok = await copyText(txt);
+        $("btnCopyDelim").textContent = ok ? "已复制" : "复制失败";
+        setTimeout(() => ($("btnCopyDelim").textContent = "复制（用！！！连接）"), 900);
+      });
+
+      $("btnCopyJson").addEventListener("click", async () => {
+        if (!lastQueryJson) return;
+       const txt = JSON.stringify(lastQueryJson, null, 2);
+        if (!txt) return;
+       const ok = await copyText(txt);
+        $("btnCopyJson").textContent = ok ? "已复制" : "复制失败";
+        setTimeout(() => ($("btnCopyJson").textContent = "复制 JSON"), 900);
+      });
+
+      $("btnLoadAll").addEventListener("click", async () => {
+       const status = $("ingestStatus");
+       const out = $("allOut");
+       const linesBox = $("allLines");
+        out.textContent = "";
+        linesBox.value = "";
+        setMuted(status, "加载中…");
+        try {
+         const res = await fetch("/load-all", {
+            method: "POST",
+          });
+         const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.detail || ("HTTP " + res.status));
+          setStatus(status, true, "完成");
+          linesBox.value = json.lines.join("\n");
+          out.textContent = JSON.stringify(json, null, 2);
+        } catch (e) {
+          setStatus(status, false, "失败：" + e.message);
+          out.textContent = String(e);
+        }
+      });
+
+      $("btnCopyAllLines").addEventListener("click", async () => {
+       const linesBox = $("allLines");
+       const txt = linesBox.value;
+        if (!txt) return;
+       const ok = await copyText(txt);
+        $("btnCopyAllLines").textContent = ok ? "已复制" : "复制失败";
+        setTimeout(() => ($("btnCopyAllLines").textContent = "复制（每组一行）"), 900);
+      });
+
+    </script>
+  </body>
+</html>
